@@ -9,7 +9,8 @@ import {
     updateProfile,
     User,
 } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { setDoc, doc } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
 
 type AuthState = {
     user: User | null;
@@ -38,9 +39,14 @@ export const useAuthStore = create<AuthState>((set) => ({
     register: async (name, email, password) => {
         const res = await createUserWithEmailAndPassword(auth, email, password);
 
-        if (res.user) {
-            await updateProfile(res.user, { displayName: name });
-        }
+        if (!res.user) return;
+
+        await updateProfile(res.user, { displayName: name });
+
+        await setDoc(doc(db, "users", res.user.uid), {
+            name,
+            email,
+        });
     },
 
     logout: async () => {

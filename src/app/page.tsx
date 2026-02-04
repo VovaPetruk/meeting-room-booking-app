@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
     Container,
@@ -13,6 +13,7 @@ import {
 import { useAuthStore } from "@/store/auth.store";
 import { useRoomsStore } from "@/store/rooms.store";
 import RoomCard from "@/components/RoomCard";
+import CreateRoomDialog from "@/components/CreateRoomDialog";
 
 export default function Home() {
     const router = useRouter();
@@ -20,18 +21,16 @@ export default function Home() {
     const { user, loading } = useAuthStore();
     const { rooms, fetchRooms } = useRoomsStore();
 
-    // 🔐 редірект якщо не авторизований
+    const [open, setOpen] = useState(false);
+
     useEffect(() => {
         if (!loading && !user) {
             router.push("/login");
         }
     }, [user, loading, router]);
 
-    // 📦 завантажити кімнати
     useEffect(() => {
-        if (user) {
-            fetchRooms();
-        }
+        if (user) fetchRooms();
     }, [user, fetchRooms]);
 
     if (loading || !user) {
@@ -44,26 +43,16 @@ export default function Home() {
 
     return (
         <Container maxWidth="lg" sx={{ mt: 4 }}>
-            {/* Header */}
-            <Box
-                display="flex"
-                justifyContent="space-between"
-                alignItems="center"
-                mb={4}
-            >
+            <Box display="flex" justifyContent="space-between" mb={4}>
                 <Typography variant="h4" fontWeight={600}>
                     Meeting Rooms
                 </Typography>
 
-                <Button
-                    variant="contained"
-                    onClick={() => router.push("/rooms")}
-                >
+                <Button variant="contained" onClick={() => setOpen(true)}>
                     Create Room
                 </Button>
             </Box>
 
-            {/* Rooms list */}
             <Box
                 display="grid"
                 gridTemplateColumns="repeat(auto-fill, minmax(280px, 1fr))"
@@ -74,12 +63,13 @@ export default function Home() {
                 ))}
             </Box>
 
-            {/* Empty state */}
             {rooms.length === 0 && (
                 <Typography mt={4} color="text.secondary">
                     No rooms yet. Create your first meeting room.
                 </Typography>
             )}
+
+            <CreateRoomDialog open={open} onClose={() => setOpen(false)} />
         </Container>
     );
 }
