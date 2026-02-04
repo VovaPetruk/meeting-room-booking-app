@@ -13,45 +13,76 @@ import {
 
 import { useAuthStore } from "@/store/auth.store";
 
+/**
+ * Сторінка реєстрації нового користувача
+ * Дозволяє створити обліковий запис з ім'ям, email та паролем
+ * Автоматично перенаправляє авторизованих користувачів на головну
+ */
 export default function RegisterPage() {
+    // ============================================
+    // Hooks для навігації та авторизації
+    // ============================================
     const router = useRouter();
     const { register, user } = useAuthStore();
 
-    const [name, setName] = useState("");
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [error, setError] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
+    // ============================================
+    // Стан форми реєстрації
+    // ============================================
+    const [name, setName] = useState(""); // Ім'я користувача
+    const [email, setEmail] = useState(""); // Email для входу
+    const [password, setPassword] = useState(""); // Пароль
+    const [error, setError] = useState<string | null>(null); // Повідомлення про помилку
+    const [loading, setLoading] = useState(false); // Індикатор процесу реєстрації
 
+    // ============================================
+    // Перенаправлення авторизованих користувачів
+    // ============================================
+    // Якщо користувач вже увійшов в систему, redirectимо на головну
     useEffect(() => {
         if (user) {
             router.push("/");
         }
     }, [user, router]);
 
+    // ============================================
+    // Обробка реєстрації
+    // ============================================
     const handleSubmit = async () => {
-        setError(null);
-        setLoading(true);
+        setError(null); // Очищуємо попередні помилки
+        setLoading(true); // Показуємо індикатор завантаження
 
         try {
+            // Виконуємо реєстрацію через store
             await register(name, email, password);
+            // При успішній реєстрації перенаправляємо на головну
             router.push("/");
         } catch (e: any) {
+            // Відображаємо помилку якщо реєстрація не вдалась
             setError(e.message);
         } finally {
+            // Вимикаємо індикатор завантаження в будь-якому випадку
             setLoading(false);
         }
     };
 
+    // ============================================
+    // Рендер форми реєстрації
+    // ============================================
     return (
         <Container maxWidth="xs" sx={{ mt: 10 }}>
+            {/* Заголовок сторінки */}
             <Typography variant="h5" mb={3} fontWeight={600}>
                 Register
             </Typography>
 
+            {/* Повідомлення про помилку */}
             {error && <Alert severity="error">{error}</Alert>}
 
+            {/* ============================================ */}
+            {/* Форма реєстрації */}
+            {/* ============================================ */}
             <Box display="flex" flexDirection="column" gap={2} mt={2}>
+                {/* Поле введення імені */}
                 <TextField
                     label="Name"
                     value={name}
@@ -59,6 +90,7 @@ export default function RegisterPage() {
                     fullWidth
                 />
 
+                {/* Поле введення email */}
                 <TextField
                     label="Email"
                     type="email"
@@ -67,6 +99,7 @@ export default function RegisterPage() {
                     fullWidth
                 />
 
+                {/* Поле введення пароля */}
                 <TextField
                     label="Password"
                     type="password"
@@ -75,6 +108,8 @@ export default function RegisterPage() {
                     fullWidth
                 />
 
+                {/* Кнопка реєстрації */}
+                {/* Disabled якщо не всі поля заповнені або йде процес реєстрації */}
                 <Button
                     variant="contained"
                     onClick={handleSubmit}
@@ -83,6 +118,7 @@ export default function RegisterPage() {
                     Register
                 </Button>
 
+                {/* Посилання на сторінку входу */}
                 <Button onClick={() => router.push("/login")}>
                     Already have an account?
                 </Button>

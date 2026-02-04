@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import {
     Container,
@@ -10,18 +10,16 @@ import {
     Card,
     CardContent,
     Chip,
+    Button,
+    IconButton,
+    Tooltip,
 } from "@mui/material";
 import AddMemberDialog from "@/components/AddMemberDialog";
-import { useState } from "react";
-import { Button } from "@mui/material";
 import CreateBookingDialog from "@/components/CreateBookingDialog";
-
 import EditRoomDialog from "@/components/EditRoomDialog";
 import DeleteRoomDialog from "@/components/DeleteRoomDialog";
-import { IconButton, Tooltip } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-
 import { useRoomsStore } from "@/store/rooms.store";
 import { useBookingsStore } from "@/store/bookings.store";
 import { useRoomMembersStore } from "@/store/roomMembers.store";
@@ -30,39 +28,57 @@ import type { Booking } from "@/store/bookings.store";
 import EditBookingDialog from "@/components/EditBookingDialog";
 import DeleteBookingDialog from "@/components/DeleteBookingDialog";
 
+/**
+ * Сторінка окремої кімнати з можливістю управління бронюваннями
+ * Відображає інформацію про кімнату, список бронювань та надає функції
+ * редагування для адміністраторів
+ */
 export default function RoomPage() {
-    const [openEdit, setOpenEdit] = useState(false);
-    const [openDelete, setOpenDelete] = useState(false);
-    const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
+    // ============================================
+    // Стан модальних вікон
+    // ============================================
+    const [openEdit, setOpenEdit] = useState(false); // Діалог редагування кімнати
+    const [openDelete, setOpenDelete] = useState(false); // Діалог видалення кімнати
+    const [editingBooking, setEditingBooking] = useState<Booking | null>(null); // Бронювання для редагування
     const [deletingBooking, setDeletingBooking] = useState<Booking | null>(
         null,
-    );
+    ); // Бронювання для видалення
+    const [open, setOpen] = useState(false); // Діалог створення бронювання
+    const [openAdd, setOpenAdd] = useState(false); // Діалог додавання учасника
 
-    const { roomId } = useParams<{ roomId: string }>();
+    // ============================================
+    // Отримання даних з роутера та сховищ
+    // ============================================
+    const { roomId } = useParams<{ roomId: string }>(); // ID кімнати з URL
+    const { rooms, fetchRooms } = useRoomsStore(); // Список кімнат та функція завантаження
+    const { bookings, fetchBookings, loading } = useBookingsStore(); // Бронювання та стан завантаження
+    const { user } = useAuthStore(); // Поточний користувач
+    const { members, fetchMembers, isAdmin } = useRoomMembersStore(); // Учасники та перевірка прав адміна
 
-    const [open, setOpen] = useState(false);
+    // ============================================
+    // Визначення поточної кімнати та прав доступу
+    // ============================================
+    const room = rooms.find((r) => r.id === roomId); // Знаходимо кімнату за ID
+    const admin = user ? isAdmin(user.uid) : false; // Перевіряємо чи користувач є адміном
 
-    const { rooms, fetchRooms } = useRoomsStore();
-    const { bookings, fetchBookings, loading } = useBookingsStore();
-
-    const room = rooms.find((r) => r.id === roomId);
-
-    const [openAdd, setOpenAdd] = useState(false);
-
-    const { user } = useAuthStore();
-    const { members, fetchMembers, isAdmin } = useRoomMembersStore();
-
-    const admin = user ? isAdmin(user.uid) : false;
-
+    // ============================================
+    // Завантаження даних при монтуванні компонента
+    // ============================================
+    // Завантажуємо список учасників кімнати
     useEffect(() => {
         fetchMembers(roomId);
     }, [roomId, fetchMembers]);
 
+    // Завантажуємо кімнати та бронювання
     useEffect(() => {
         fetchRooms();
         fetchBookings(roomId);
     }, [roomId, fetchRooms, fetchBookings]);
 
+    // ============================================
+    // Стан завантаження
+    // ============================================
+    // Показуємо спінер поки кімната не завантажена
     if (!room) {
         return (
             <Box display="flex" justifyContent="center" mt={10}>
@@ -71,11 +87,16 @@ export default function RoomPage() {
         );
     }
 
+    // ============================================
+    // Рендер основного контенту
+    // ============================================
     return (
         <Container maxWidth="md" sx={{ mt: 4 }}>
-            {/* Room info */}
+            {/* ============================================ */}
+            {/* Заголовок кімнати та кнопки управління */}
+            {/* ============================================ */}
             <Typography variant="h4" fontWeight={600} mb={1}>
-                {room.name}{" "}
+                {room.name} {/* Бейдж з роллю користувача */}
                 <Chip
                     label={admin ? "Admin" : "User"}
                     color={admin ? "error" : "default"}
@@ -83,6 +104,8 @@ export default function RoomPage() {
                     sx={{ mb: 2 }}
                 />
             </Typography>
+
+            {/* Кнопки редагування та видалення (тільки для адміна) */}
             {admin && (
                 <>
                     <Tooltip title="Edit room">
@@ -102,13 +125,18 @@ export default function RoomPage() {
                 </>
             )}
 
+            {/* ============================================ */}
+            {/* Кнопки дій для адміністратора */}
+            {/* ============================================ */}
             <Box display="flex" gap={2} mb={3}>
+                {/* Кнопка додавання учасника */}
                 {admin && (
                     <Button variant="outlined" onClick={() => setOpenAdd(true)}>
                         Add member
                     </Button>
                 )}
 
+                {/* Кнопка створення бронювання */}
                 {admin && (
                     <Button variant="contained" onClick={() => setOpen(true)}>
                         Create Booking
@@ -116,25 +144,31 @@ export default function RoomPage() {
                 )}
             </Box>
 
+            {/* Опис кімнати */}
             <Typography color="text.secondary" mb={4}>
                 {room.description}
             </Typography>
 
-            {/* Bookings header */}
+            {/* ============================================ */}
+            {/* Секція бронювань */}
+            {/* ============================================ */}
             <Typography variant="h6" mb={2}>
                 Bookings
             </Typography>
 
+            {/* Індикатор завантаження бронювань */}
             {loading ? (
                 <Box display="flex" justifyContent="center" mt={4}>
                     <CircularProgress />
                 </Box>
             ) : (
                 <>
+                    {/* Список бронювань */}
                     <Box display="flex" flexDirection="column" gap={2}>
                         {bookings.map((b) => (
                             <Card key={b.id}>
                                 <CardContent>
+                                    {/* Час бронювання */}
                                     <Typography fontWeight={600}>
                                         {new Date(
                                             b.startTime.seconds * 1000,
@@ -145,10 +179,12 @@ export default function RoomPage() {
                                         ).toLocaleString()}
                                     </Typography>
 
+                                    {/* Опис бронювання */}
                                     <Typography color="text.secondary">
                                         {b.description || "No description"}
                                     </Typography>
 
+                                    {/* Кнопки управління бронюванням (тільки для адміна) */}
                                     {admin && (
                                         <Box mt={1} display="flex" gap={1}>
                                             <Button
@@ -175,6 +211,7 @@ export default function RoomPage() {
                         ))}
                     </Box>
 
+                    {/* Повідомлення якщо немає бронювань */}
                     {bookings.length === 0 && (
                         <Typography mt={2} color="text.secondary">
                             No bookings yet.
@@ -183,27 +220,38 @@ export default function RoomPage() {
                 </>
             )}
 
+            {/* ============================================ */}
+            {/* Модальні вікна */}
+            {/* ============================================ */}
+            {/* Діалог створення бронювання */}
             <CreateBookingDialog
                 roomId={roomId}
                 open={open}
                 onClose={() => setOpen(false)}
             />
+
+            {/* Діалог додавання учасника */}
             <AddMemberDialog
                 roomId={roomId}
                 open={openAdd}
                 onClose={() => setOpenAdd(false)}
             />
+
+            {/* Діалог редагування кімнати */}
             <EditRoomDialog
                 room={room}
                 open={openEdit}
                 onClose={() => setOpenEdit(false)}
             />
 
+            {/* Діалог видалення кімнати */}
             <DeleteRoomDialog
                 roomId={room.id}
                 open={openDelete}
                 onClose={() => setOpenDelete(false)}
             />
+
+            {/* Діалог редагування бронювання */}
             {editingBooking && (
                 <EditBookingDialog
                     booking={editingBooking}
@@ -212,6 +260,7 @@ export default function RoomPage() {
                 />
             )}
 
+            {/* Діалог видалення бронювання */}
             {deletingBooking && (
                 <DeleteBookingDialog
                     bookingId={deletingBooking.id}

@@ -15,35 +15,63 @@ import {
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
 
+// ============================================
+// Типи даних
+// ============================================
+
+/**
+ * Тип кімнати в системі
+ */
 export type Room = {
-    id: string;
-    name: string;
-    description: string;
+    id: string; // Унікальний ідентифікатор кімнати
+    name: string; // Назва кімнати
+    description: string; // Опис кімнати
 };
 
+/**
+ * Стан та методи store для управління кімнатами
+ */
 type RoomsState = {
-    rooms: Room[];
-    loading: boolean;
+    // Стан
+    rooms: Room[]; // Список кімнат доступних поточному користувачу
+    loading: boolean; // Індикатор завантаження
 
-    fetchRooms: () => Promise<void>;
-    createRoom: (name: string, description: string) => Promise<void>;
-    updateRoom: (id: string, data: Partial<Omit<Room, "id">>) => Promise<void>;
-    deleteRoom: (id: string) => Promise<void>;
+    // Методи
+    fetchRooms: () => Promise<void>; // Завантаження кімнат з урахуванням прав доступу
+    createRoom: (name: string, description: string) => Promise<void>; // Створення нової кімнати
+    updateRoom: (id: string, data: Partial<Omit<Room, "id">>) => Promise<void>; // Оновлення даних кімнати
+    deleteRoom: (id: string) => Promise<void>; // Видалення кімнати
 };
+
+// ============================================
+// Zustand Store
+// ============================================
 
 export const useRoomsStore = create<RoomsState>((set) => ({
-    rooms: [],
-    loading: false,
+    // ============================================
+    // Початковий стан
+    // ============================================
+    rooms: [], // Порожній список кімнат
+    loading: false, // Не завантажуємо на старті
 
-    // 🔥 ПРАВИЛЬНИЙ FETCH З УРАХУВАННЯМ ROLES
+    // ============================================
+    // Завантаження кімнат з урахуванням прав доступу
+    // ============================================
+    /**
+     * Завантажує кімнати до яких користувач має доступ
+     * Працює через колекцію roomMembers - спочатку знаходимо membership,
+     * потім завантажуємо дані кімнат
+     */
     fetchRooms: async () => {
         const user = auth.currentUser;
+        // Перевіряємо чи користувач авторизований
         if (!user) return;
 
-        set({ loading: true });
+        set({ loading: true }); // Показуємо індикатор завантаження
 
         try {
-            // 1️⃣ Беремо всі membership поточного користувача
+            // Крок 1: Отримуємо всі записи membership для поточного користувача
+            // Це дає нам список ID кімнат до яких користувач має доступ
             const membersSnap = await getDocs(
                 query(
                     collection(db, "roomMembers"),
@@ -53,12 +81,15 @@ export const useRoomsStore = create<RoomsState>((set) => ({
 
             const rooms: Room[] = [];
 
-            // 2️⃣ По кожному roomId читаємо room
+            // Крок 2: Для кожного membership завантажуємо дані кімнати
             for (const m of membersSnap.docs) {
                 const roomId = m.data().roomId;
 
                 try {
+                    // Намагаємося отримати дані кімнати
                     const roomSnap = await getDoc(doc(db, "rooms", roomId));
+
+                    // Якщо кімната існує - додаємо до списку
                     if (roomSnap.exists()) {
                         rooms.push({
                             id: roomSnap.id,
@@ -66,40 +97,74 @@ export const useRoomsStore = create<RoomsState>((set) => ({
                         });
                     }
                 } catch {
-                    // ❗ permission denied → ігноруємо
+                    // Обробка помилок доступу
+                    // Якщо Firestore Security Rules заборонили доступ - просто ігноруємо
                     console.warn("No access to room", roomId);
                 }
             }
 
+            // Оновлюємо стан з завантаженими кімнатами
             set({ rooms, loading: false });
         } catch (e) {
+            // Обробка критичних помилок
             console.error("fetchRooms error", e);
             set({ loading: false });
         }
     },
 
-    // ✅ CREATE ROOM + ADMIN MEMBERSHIP
+    // ============================================
+    // Створення нової кімнати
+    // ============================================
+    /**
+     * Створює нову кімнату та автоматично додає створювача як адміністратора
+     *
+     * @param name - Назва кімнати
+     * @param description - Опис кімнати
+     */
     createRoom: async (name, description) => {
         const user = auth.currentUser;
+        // Перевіряємо чи користувач авторизований
         if (!user) return;
 
+        // Крок 1: Створюємо запис кімнати в колекції rooms
         const roomRef = await addDoc(collection(db, "rooms"), {
             name,
             description,
-            createdAt: new Date(),
+            createdAt: new Date(), // Час створення
         });
 
+        // Крок 2: Додаємо створювача як адміністратора кімнати
+        // Використовуємо композитний ключ {roomId}_{userId} для унікальності
         await setDoc(doc(db, "roomMembers", `${roomRef.id}_${user.uid}`), {
-            roomId: roomRef.id,
-            userId: user.uid,
-            role: "admin",
+            roomId: roomRef.id, // ID створеної кімнати
+            userId: user.uid, // ID користувача
+            role: "admin", // Створювач автоматично стає адміном
         });
     },
 
+    // ============================================
+    // Оновлення даних кімнати
+    // ============================================
+    /**
+     * Оновлює інформацію про кімнату (назву, опис тощо)
+     *
+     * @param id - ID кімнати для оновлення
+     * @param data - Часткові дані для оновлення (без ID)
+     */
     updateRoom: async (id, data) => {
         await updateDoc(doc(db, "rooms", id), data);
     },
 
+    // ============================================
+    // Видалення кімнати
+    // ============================================
+    /**
+     * Видаляє кімнату з бази даних
+     * Примітка: membership записи також повинні бути видалені
+     * (зазвичай через Firestore triggers або окремою логікою)
+     *
+     * @param id - ID кімнати для видалення
+     */
     deleteRoom: async (id) => {
         await deleteDoc(doc(db, "rooms", id));
     },
